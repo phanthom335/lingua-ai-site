@@ -1,0 +1,82 @@
+const CACHE = 'lingua-ai-v6'
+const STATE_CACHE = 'lingua-state'
+const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE)).then(() => self.skipWaiting()))
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE && key !== STATE_CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  )
+})
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/download/')) return
+
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).then((response) => {
+      if (response.ok && response.type === 'basic' && (response.headers.get('content-type') || '').includes('text/html')) {
+        const copy = response.clone()
+        void caches.open(CACHE).then((cache) => cache.put('/index.html', copy))
+      }
+      return response
+    }).catch(async () => (await caches.match('/index.html')) || Response.error()))
+    return
+  }
+
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(caches.match(request).then((cached) => {
+      if (cached) return cached
+      return fetch(request).then((response) => {
+        /* Во время деплоя вместо нового файла может прийти HTML-страница — её в кэш не кладём,
+           иначе сайт так и останется без стилей. */
+        const type = response.headers.get('content-type') || ''
+        if (response.ok && !type.includes('text/html')) {
+          const copy = response.clone()
+          void caches.open(CACHE).then((cache) => cache.put(request, copy))
+        }
+        return response
+      })
+    }))
+  }
+})
+
+/* ───── Ежедневное напоминание (periodic background sync в установленном приложении) ───── */
+const dayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+async function maybeRemind() {
+  const cache = await caches.open(STATE_CACHE)
+  const response = await cache.match('/__lingua-state')
+  if (!response) return
+  const state = await response.json()
+  if (!state.on) return
+  const now = new Date()
+  const [h, m] = String(state.time || '19:00').split(':').map(Number)
+  const today = dayKey(now)
+  const due = now.getHours() > h || (now.getHours() === h && now.getMinutes() >= m)
+  if (!due || state.lastStudyDay === today || state.sent === today) return
+  await cache.put('/__lingua-state', new Response(JSON.stringify({ ...state, sent: today }), { headers: { 'content-type': 'application/json' } }))
+  await self.registration.showNotification('LINGUA AI', {
+    body: 'Лина ждёт вас! 5 минут английского — и серия продолжается 🔥',
+    icon: '/icon-192.png', badge: '/icon-192.png', tag: 'lingua-reminder',
+  })
+}
+
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'lingua-reminder') event.waitUntil(maybeRemind())
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((client) => 'focus' in client)
+    if (open) return open.focus()
+    return self.clients.openWindow('/')
+  }))
+})
