@@ -50,6 +50,24 @@ self.addEventListener('fetch', (event) => {
 /* ───── Ежедневное напоминание (periodic background sync в установленном приложении) ───── */
 const dayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
+/* Лина звонит: в течение часа после выбранного времени (точнее браузер не умеет) */
+async function maybeCall() {
+  const cache = await caches.open(STATE_CACHE)
+  const response = await cache.match('/__lingua-state')
+  const state = response ? await response.json() : null
+  if (!state || !state.call || !state.call.on) return
+  const now = new Date()
+  const [h, m] = String(state.call.time).split(':').map(Number)
+  const passed = now.getHours() * 60 + now.getMinutes() - (h * 60 + m)
+  const rung = await cache.match('/__lingua-rung')
+  if (passed < 0 || passed > 90 || (rung && await rung.text() === dayKey(now))) return
+  await cache.put('/__lingua-rung', new Response(dayKey(now)))
+  await self.registration.showNotification('Лина звонит', {
+    body: 'Три минуты английского. Ответишь?', icon: '/icon-192.png', badge: '/icon-192.png',
+    tag: 'lina-call', requireInteraction: true, vibrate: [300, 150, 300, 150, 300], data: { url: '/call' },
+  })
+}
+
 async function maybeRemind() {
   const cache = await caches.open(STATE_CACHE)
   const response = await cache.match('/__lingua-state')
@@ -69,14 +87,15 @@ async function maybeRemind() {
 }
 
 self.addEventListener('periodicsync', (event) => {
-  if (event.tag === 'lingua-reminder') event.waitUntil(maybeRemind())
+  if (event.tag === 'lingua-reminder') event.waitUntil(Promise.all([maybeCall(), maybeRemind()]))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const url = event.notification.data && event.notification.data.url === '/call' ? '/call' : '/'
     const open = list.find((client) => 'focus' in client)
-    if (open) return open.focus()
-    return self.clients.openWindow('/')
+    if (open) { if (url === '/call') open.postMessage({ type: 'lina-call' }); return open.focus() }
+    return self.clients.openWindow(url)
   }))
 })
