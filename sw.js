@@ -86,6 +86,17 @@ async function maybeRemind() {
   })
 }
 
+/* ───── Push с сервера: приходит, даже когда сайт закрыт ───── */
+self.addEventListener('push', (event) => {
+  let message = {}
+  try { message = event.data ? event.data.json() : {} } catch { /* покажем общий текст */ }
+  event.waitUntil(self.registration.showNotification(String(message.title || 'LINGUA AI'), {
+    body: String(message.body || 'Лина ждёт вас!'),
+    icon: '/icon-192.png', badge: '/telegram/badge.png', tag: String(message.tag || 'lingua-reminder'), renotify: true,
+    data: { url: typeof message.url === 'string' && /^\/(?!\/)/.test(message.url) ? message.url : '/' },
+  }))
+})
+
 self.addEventListener('periodicsync', (event) => {
   if (event.tag === 'lingua-reminder') event.waitUntil(Promise.all([maybeCall(), maybeRemind()]))
 })
@@ -93,9 +104,9 @@ self.addEventListener('periodicsync', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    const url = event.notification.data && event.notification.data.url === '/call' ? '/call' : '/'
+    const url = (event.notification.data && event.notification.data.url) || '/'
     const open = list.find((client) => 'focus' in client)
-    if (open) { if (url === '/call') open.postMessage({ type: 'lina-call' }); return open.focus() }
+    if (open) { if (url === '/call') open.postMessage({ type: 'lina-call' }); else if (url !== '/') open.postMessage({ type: 'open', url }); return open.focus() }
     return self.clients.openWindow(url)
   }))
 })
