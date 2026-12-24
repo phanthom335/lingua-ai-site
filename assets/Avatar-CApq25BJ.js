@@ -1,0 +1,1 @@
+import"./index-BYn-8eIk.js";import{n as e}from"./motion-ui-DqzdmHd5.js";e();var t=[`neutral`,`happy`,`laughing`,`angry`,`surprised`];function n(e){return t.includes(e)?e:`neutral`}export{n as t};
