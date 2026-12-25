@@ -2,6 +2,8 @@ LINGUA AI — third-party notices
 
 Fonts: Unbounded, Manrope, Days One, Nunito Sans, Lexend — SIL Open Font License 1.1, https://openfontlicense.org (served by Google Fonts)
 
+Ideas and adapted code from 21st.dev: Streak Fire Card (emiralbayrak038), Voice Powered Orb (isaiahbjork), Phone Scroll Hero (Ruixen UI). Ideas only, own code: Emblem Coin and Coin Plan Picker (emiralbayrak038), Holo Card (romanvasnev), Leaderboard Podium (trophyso), Gift Reveal (rama), Rolling Digits (edwinvakayil), Success Check (connor_b10a638f), Sortable Grid (xevrion), Circular Theme Reveal (dyeansee), Pricing Plan Tilt (vovalopuh13)
+
 ======================================================================
 @envelop/instrumentation 1.0.1 (MIT)
 
