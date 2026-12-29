@@ -1,6 +1,24 @@
-const CACHE = 'lingua-ai-v7'
+const CACHE = 'lingua-ai-v8'
 const STATE_CACHE = 'lingua-state'
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
+
+/* GitHub Pages не отдаёт защитные заголовки, поэтому к страницам их добавляет сам сайт (со второго открытия).
+   Основная политика (CSP) встроена в страницу, см. vite.config.ts; frame-ancestors в <meta> браузеры не читают. */
+const PAGE_HEADERS = {
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'microphone=(self), camera=(self), geolocation=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+}
+function guarded(response) {
+  /* Переадресацию (/quiz → /quiz/) отдаём как есть: её тело браузер не раскрывает */
+  if (response.type === 'opaqueredirect' || response.redirected || response.status < 200) return response
+  const headers = new Headers(response.headers)
+  for (const [name, value] of Object.entries(PAGE_HEADERS)) headers.set(name, value)
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE)).then(() => self.skipWaiting()))
@@ -25,8 +43,8 @@ self.addEventListener('fetch', (event) => {
         const copy = response.clone()
         void caches.open(CACHE).then((cache) => cache.put('/index.html', copy))
       }
-      return response
-    }).catch(async () => (await caches.match('/index.html')) || Response.error()))
+      return guarded(response)
+    }).catch(async () => { const saved = await caches.match('/index.html'); return saved ? guarded(saved) : Response.error() }))
     return
   }
 
